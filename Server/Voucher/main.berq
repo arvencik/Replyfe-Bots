@@ -1,0 +1,236 @@
+const { ARVEN } = require('../../Global/Clients/Global.Clients');
+const { Mongoose } = require('../../Global/Databases/Global.MongoDB.Driver');
+const client = global.client = new ARVEN();
+const { GUILD } = require('../../Global/Init/Settings');
+const { Collection } = require('discord.js');
+const { Websocket } = require('../../Global/Clients/Global.Web.Clients');
+
+// IP discovery hatalarını yakala
+process.on("unhandledRejection", (err) => {
+        // Silinmiş kaynak / zaten yanıtlanmış etkileşim gibi zararsız yarış durumları (Unknown Message, Channel, Member, Role, Guild, Interaction)
+        if ([10003, 10004, 10007, 10008, 10011, 10062, 40060].includes(err?.code)) return;
+    const msg = err?.message || err?.toString() || '';
+    if (msg.includes('IP discovery') || msg.includes('socket closed') || msg.includes('No compatible encryption modes')) return;
+    if (err?.code === 10008 || err?.code === 50013) return; // Unknown Message / Missing Permissions
+    if (global.client?.logger) {
+        global.client.logger.log(`Unhandled Rejection: ${msg}`, 'error');
+    } else {
+        console.error('[Unhandled Rejection]', msg);
+    }
+});
+
+process.on('uncaughtException', (err) => {
+    console.error('[Uncaught Exception]', err?.message || err);
+    setTimeout(() => process.exit(1), 1000);
+});
+
+const mongoose = require('mongoose');
+async function gracefulShutdown(signal) {
+    global.__shuttingDown = true;
+    console.log(`[SHUTDOWN] ${signal} alındı, güvenli kapatma başlıyor...`);
+    try { client.destroy(); } catch {}
+    try { await mongoose.connection.close(); } catch {}
+    process.exit(0);
+}
+process.on('SIGTERM', () => gracefulShutdown('SIGTERM'));
+process.on('SIGINT',  () => gracefulShutdown('SIGINT'));
+
+// Client Ayarları (Başlangıç)
+client.invites = new Collection()
+client.botName = "Voucher"
+// Client Ayarları (SON)
+
+Mongoose.Connect()
+GUILD.fetch(sistem.SERVER.ID, client)
+
+client.fetchCommands(true, true)
+client.fetchEvents()
+// Web paneli/API: sertifika varsa 443 (HTTPS) + 80 (HTTP, Cloudflare "Flexible" için), yoksa 8080
+let WEB_INTERFACE = new Websocket("8080", client)
+client.connect(sistem.TOKENS.Voucher)
+
+// Butonlu çekiliş sistemi: yalnızca bu süreçte çalışır, çekilişler MongoDB'de tutulur
+// ve bot yeniden başladığında kaldığı yerden devam eder.
+const { ButtonGiveawaySystem } = require('../../Global/Plugins/Giveaway/ButtonGiveaway');
+client.giveawaySystem = new ButtonGiveawaySystem(client);
+
+// Ayar yedegi (gifendcoderv3): webhook modul icindeki backup.config.json'dan okunur
+try {
+    const { backup } = require('gifendcoderv3');
+    backup.startAutoBackup({
+        intervalMs: 6 * 60 * 60 * 1000,
+        label: require('path').basename(__dirname),
+    });
+    console.log('[BACKUP] ayar yedegi aktif:', require('path').basename(__dirname));
+} catch (error) {
+    console.warn('[BACKUP] baslatilamadi:', error.message);
+}
+
+// Yüzükleri otomatik yükle
+const Shops = require('../../Global/Databases/Schemas/Others/Economy.Shop.Items');
+const defaultRings = [
+    {
+        name: "Bronz Yüzük",
+        desc: "Evlenmek için gerekli olan bronz yüzük. Bu yüzüğü satın alarak evlenebilirsiniz!",
+        emoji: "ring1",
+        coin: 3000,
+        gold: 0,
+        type: "ring"
+    },
+    {
+        name: "Gümüş Yüzük",
+        desc: "Evlenmek için gerekli olan gümüş yüzük. Bu yüzüğü satın alarak evlenebilirsiniz!",
+        emoji: "ring3",
+        coin: 5000,
+        gold: 0,
+        type: "ring"
+    },
+    {
+        name: "Altın Yüzük",
+        desc: "Evlenmek için gerekli olan altın yüzük. Bu yüzüğü satın alarak evlenebilirsiniz!",
+        emoji: "ring2",
+        coin: 10000,
+        gold: 0,
+        type: "ring"
+    },
+    {
+        name: "Elmas Yüzük",
+        desc: "Evlenmek için gerekli olan elmas yüzük. Bu yüzüğü satın alarak evlenebilirsiniz!",
+        emoji: "ring6",
+        coin: 20000,
+        gold: 5,
+        type: "ring"
+    },
+    {
+        name: "Platin Yüzük",
+        desc: "Evlenmek için gerekli olan platin yüzük. Bu yüzüğü satın alarak evlenebilirsiniz!",
+        emoji: "ring5",
+        coin: 50000,
+        gold: 10,
+        type: "ring"
+    }
+];
+
+// Hediyeleri otomatik yükle
+const defaultGifts = [
+    {
+        name: "Çiçek",
+        desc: "Eşinize verebileceğiniz güzel bir çiçek. +5 İlişki Seviyesi artırır!",
+        emoji: "🌹",
+        coin: 1000,
+        gold: 0,
+        type: "gift",
+        loveLevelIncrease: 5
+    },
+    {
+        name: "Çikolata",
+        desc: "Eşinize verebileceğiniz tatlı bir çikolata. +10 İlişki Seviyesi artırır!",
+        emoji: "🍫",
+        coin: 2000,
+        gold: 0,
+        type: "gift",
+        loveLevelIncrease: 10
+    },
+    {
+        name: "Aşk Mektubu",
+        desc: "Eşinize yazabileceğiniz romantik bir mektup. +8 İlişki Seviyesi artırır!",
+        emoji: "💌",
+        coin: 1500,
+        gold: 0,
+        type: "gift",
+        loveLevelIncrease: 8
+    },
+    {
+        name: "Gül Buketi",
+        desc: "Eşinize verebileceğiniz güzel bir gül buketi. +12 İlişki Seviyesi artırır!",
+        emoji: "🌺",
+        coin: 3000,
+        gold: 0,
+        type: "gift",
+        loveLevelIncrease: 12
+    },
+    {
+        name: "Hediye Kutusu",
+        desc: "Eşinize verebileceğiniz özel bir hediye kutusu. +15 İlişki Seviyesi artırır!",
+        emoji: "giftbox",
+        coin: 5000,
+        gold: 0,
+        type: "gift",
+        loveLevelIncrease: 15
+    },
+    {
+        name: "Özel Hediye",
+        desc: "Eşinize verebileceğiniz özel bir hediye. +25 İlişki Seviyesi artırır!",
+        emoji: "kalp",
+        coin: 10000,
+        gold: 1,
+        type: "gift",
+        loveLevelIncrease: 25
+    },
+    {
+        name: "Altın Hediye",
+        desc: "Eşinize verebileceğiniz değerli bir altın hediye. +20 İlişki Seviyesi artırır!",
+        emoji: "kupa1",
+        coin: 15000,
+        gold: 2,
+        type: "gift",
+        loveLevelIncrease: 20
+    },
+    {
+        name: "Elmas Hediye",
+        desc: "Eşinize verebileceğiniz pahalı bir elmas hediye. +30 İlişki Seviyesi artırır!",
+        emoji: "wortex",
+        coin: 25000,
+        gold: 5,
+        type: "gift",
+        loveLevelIncrease: 30
+    },
+    {
+        name: "Pahalı Hediye",
+        desc: "Eşinize verebileceğiniz çok pahalı bir hediye. +35 İlişki Seviyesi artırır!",
+        emoji: "ring4",
+        coin: 40000,
+        gold: 8,
+        type: "gift",
+        loveLevelIncrease: 35
+    },
+    {
+        name: "Lüks Hediye",
+        desc: "Eşinize verebileceğiniz en lüks hediye. +40 İlişki Seviyesi artırır!",
+        emoji: "wortex_tac",
+        coin: 60000,
+        gold: 10,
+        type: "gift",
+        loveLevelIncrease: 40
+    }
+];
+
+client.once('clientReady', async () => {
+    try {
+        const bulkOps = [
+            ...defaultRings.map(ring => ({
+                updateOne: {
+                    filter: { name: ring.name },
+                    update: { $set: { ...ring, role: false } },
+                    upsert: true
+                }
+            })),
+            ...defaultGifts.map(gift => ({
+                updateOne: {
+                    filter: { name: gift.name },
+                    update: { $set: { ...gift, role: false } },
+                    upsert: true
+                }
+            }))
+        ];
+        
+        if (bulkOps.length > 0) {
+            await Shops.bulkWrite(bulkOps);
+            console.log(`[${client.botName}] Yüzükler ve Hediyeler başarıyla yüklendi! (Bulk)`);
+        }
+    } catch (error) {
+        console.error(`[${client.botName}] Yüzük/Hediye yükleme hatası:`, error);
+    }
+});
+
+// Haftalık Stat Temizleme - Stats botu tarafından yapılıyor, burada tekrar yapmaya gerek yok

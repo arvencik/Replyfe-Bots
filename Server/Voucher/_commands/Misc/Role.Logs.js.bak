@@ -1,0 +1,262 @@
+const { Client, Message, EmbedBuilder, ButtonBuilder, ButtonStyle, ActionRowBuilder, StringSelectMenuBuilder, StringSelectMenuOptionBuilder, PermissionFlagsBits, ChannelType, MessageFlags } = require("discord.js");
+const Users = require('../../../../Global/Databases/Schemas/Client.Users');
+const { genEmbed } = require("../../../../Global/Init/Embed");
+
+module.exports = {
+  Isim: "rollog",
+  Komut: ["rollog", "rolgeçmişi"],
+  Kullanim: "rollog Wortex",
+  Aciklama: "Bir üyenin rol geçmişini görüntüler.",
+  Kategori: "yönetim",
+  Extend: true,
+
+  /**
+   * @param {Client} client 
+   */
+  onLoad: function (client) { },
+
+  /**
+   * @param {Client} client 
+   * @param {Message} message 
+   * @param {Array<String>} args 
+   */
+  onRequest: async function (client, message, args) {
+    if (!message.member.permissions.has(PermissionFlagsBits.Administrator)) {
+      return message.reply({ content: cevaplar.noyt, allowedMentions: { parse: [] } }).then(s => setTimeout(() => s.delete().catch(err => { }), 5000));
+    }
+
+    let uye = message.mentions.users.first() || message.guild.members.cache.get(args[0]) ||
+      (args.length > 0 ? client.users.cache.filter(e => e.username.toLowerCase().includes(args.join(" ").toLowerCase())).first() : message.author) || message.author;
+    if (!uye)
+      return message.reply({ content: cevaplar.argümandoldur, allowedMentions: { parse: [] } }).then(s => setTimeout(() => s.delete().catch(err => { }), 5000));
+    uye = message.guild.members.cache.get(uye.id);
+
+    // Mevcut butonlar
+    const button1 = new ButtonBuilder()
+      .setCustomId('geri')
+      .setEmoji("1391775185564078120")
+      .setStyle(ButtonStyle.Secondary);
+
+    const buttonkapat = new ButtonBuilder()
+      .setCustomId('kapat')
+      .setLabel('Kapat')
+      .setEmoji(message.guild.emojiGöster(emojiler.Iptal)?.id || "❌")
+      .setStyle(ButtonStyle.Danger);
+
+    const button2 = new ButtonBuilder()
+      .setCustomId('ileri')
+      .setEmoji("1381025534237999188")
+      .setStyle(ButtonStyle.Secondary);
+
+    const buttonGiveOld = new ButtonBuilder()
+      .setCustomId('give_old')
+      .setLabel('Eski Rolleri Ver')
+      .setEmoji(message.guild.emojiGöster(emojiler.Onay)?.id || "✅")
+      .setStyle(ButtonStyle.Success);
+
+
+    const buttonRow = new ActionRowBuilder().addComponents(button1, buttonkapat, button2, buttonGiveOld);
+
+    Users.findOne({ _id: uye.id }, async (err, res) => {
+      if (!res)
+        return message.channel.send({
+          embeds: [new genEmbed().setAuthor({ name: uye.user.tag, iconURL: uye.user.avatarURL({}) })
+            .setDescription(`${message.guild.emojiGöster(emojiler.unlem)} ${uye} isimli üyenin rol bilgisi bulunamadı.`)
+            .setImage("https://cdn.discordapp.com/attachments/996903857084960778/1220468372697907370/x.gif")],
+          allowedMentions: { parse: [] }
+        })
+          .then(x => setTimeout(() => { x.delete() }, 7500));
+      if (!res.Roles)
+        return message.channel.send({
+          embeds: [new genEmbed().setAuthor({ name: uye.user.tag, iconURL: uye.user.avatarURL({}) })
+            .setDescription(`${message.guild.emojiGöster(emojiler.unlem)} ${uye} isimli üyenin rol bilgisi bulunamadı.`)
+            .setImage("https://cdn.discordapp.com/attachments/996903857084960778/1220468372697907370/x.gif")],
+          allowedMentions: { parse: [] }
+        })
+          .then(x => setTimeout(() => { x.delete() }, 7500));
+
+      let pages = res.Roles.sort((a, b) => b.tarih - a.tarih).chunk(10);
+      var currentPage = 1;
+      if (!pages || !pages.length || !pages[currentPage - 1])
+        return message.reply({
+          embeds: [new genEmbed().setAuthor({ name: uye.user.tag, iconURL: uye.user.avatarURL({}) })
+            .setImage("https://cdn.discordapp.com/attachments/996903857084960778/1220468372697907370/x.gif")
+            .setDescription(`${message.guild.emojiGöster(emojiler.unlem)} ${uye} isimli üyenin rol bilgisi bulunamadı.`)],
+          allowedMentions: { parse: [] }
+        })
+          .then(x => setTimeout(() => { x.delete() }, 7500));
+
+      let embed = new genEmbed()
+        .setColor("White")
+        .setImage("https://cdn.discordapp.com/attachments/996903857084960778/1220468372697907370/x.gif")
+        .setAuthor({ name: uye.user.displayName || uye.user.username, iconURL: uye.user.avatarURL({}) })
+        .setFooter({ text: `${ayarlar.serverName ? ayarlar.serverName : message.guild.name} • ${currentPage} / ${pages.length}`, iconURL: message.guild.iconURL({}) });
+
+
+      let oldRoleIDs = [...new Set(res.Roles.flatMap(x => Array.isArray(x.rol) ? x.rol : [x.rol]))];
+
+      oldRoleIDs = oldRoleIDs.filter(roleId => message.guild.roles.cache.has(roleId));
+
+
+      const designatedEmoji = message.guild.emojis.cache.get("1346941244827369532")?.toString() || "";
+
+
+      const selectOptions = oldRoleIDs.slice(0, 25).map(roleId => {
+        let role = message.guild.roles.cache.get(roleId);
+        if (!role) return null; // Geçersiz rol ID'si varsa null döndür
+        return {
+          label: `${designatedEmoji} ${role.name}`,
+          value: roleId,
+          description: `Eski rol`
+        }
+      }).filter(option => option !== null); // null değerleri filtrele
+
+      // Select menü oluştur - sadece geçerli seçenekler varsa
+      let selectRow = null;
+      if (selectOptions.length > 0) {
+        const selectMenu = new StringSelectMenuBuilder()
+          .setCustomId('select_roles')
+          .setPlaceholder('Eski rollerini seçmek için tıkla...')
+          .setMinValues(1)
+          .setMaxValues(Math.max(1, selectOptions.length)) // En az 1 olmalı
+          .addOptions(selectOptions);
+        selectRow = new ActionRowBuilder().addComponents(selectMenu);
+      }
+
+      // Components array'ini oluştur
+      const components = [buttonRow];
+      if (selectRow) components.push(selectRow);
+
+      const curPage = await message.channel.send({
+        embeds: [embed.setFooter({ text: `${ayarlar.serverName ? ayarlar.serverName : message.guild.name} • ${currentPage} / ${pages.length}`, iconURL: message.guild.iconURL({}) })
+          .setImage("https://cdn.discordapp.com/attachments/996903857084960778/1220468372697907370/x.gif")
+          .setDescription(`${pages[currentPage - 1].map((x, index) => {
+            const roleNames = Array.isArray(x.rol)
+              ? x.rol.map(r => {
+                const role = message.guild.roles.cache.get(r);
+                return role ? role.name : `Silinen Rol (${r})`;
+              }).join(", ")
+              : (() => {
+                const role = message.guild.roles.cache.get(x.rol);
+                return role ? role.name : `Silinen Rol (${x.rol})`;
+              })();
+
+            return `**${message.guild.emojiGöster(emojiler.AsagiList)}  ${index + 1} ** ${roleNames} <t:${String(x.tarih).slice(0, 10)}:R> [**${x.state == "Ekleme" ? "EKLEME" : "KALDIRMA"}**] (<@${x.mod ? x.mod : "Bilinmeyen Yetkili"}>)`;
+          }).join("\n")}`)],
+        components: components,
+        fetchReply: true,
+        allowedMentions: { parse: [] }
+      }).catch(err => {
+        console.error("Failed to send message:", err);
+        return null;
+      });
+
+      if (!curPage) {
+        return message.reply({ content: "Mesaj gönderilirken bir hata oluştu.", allowedMentions: { parse: [] } }).catch(() => { });
+      }
+
+      // Bileşen etkileşimlerini dinlemek için collector oluşturuluyor.
+      const filter = (i) => i.user.id == message.member.id;
+      const collector = curPage.createMessageComponentCollector({
+        filter,
+        time: 30000,
+      });
+
+      collector.on("collect", async (i) => {
+        // Eğer etkileşim select menü ise:
+        if (i.isStringSelectMenu()) {
+          if (i.customId === 'select_roles') {
+            const selectedRoleIDs = i.values; // Seçilen rol ID'leri
+            try {
+              await uye.roles.add(selectedRoleIDs, "Eski roller yeniden verildi");
+              await i.reply({ content: "Seçtiğiniz roller başarıyla verildi!", flags: MessageFlags.Ephemeral, allowedMentions: { parse: [] } });
+            } catch (err) {
+              await i.reply({ content: "Roller verilirken bir hata oluştu.", flags: MessageFlags.Ephemeral, allowedMentions: { parse: [] } });
+            }
+            collector.resetTimer();
+          }
+        } else {
+          // Buton etkileşimleri için:
+          switch (i.customId) {
+            case "ileri":
+              if (currentPage === pages.length) break;
+              currentPage++;
+              break;
+            case "geri":
+              if (currentPage === 1) break;
+              currentPage--;
+              break;
+            case "kapat":
+              i.deferUpdate().catch(err => { });
+              curPage.delete().catch(err => { });
+              return message.react(message.guild.emojiGöster(emojiler.Onay) ? message.guild.emojiGöster(emojiler.Onay).id : undefined);
+            case "give_old":
+              try {
+                await uye.roles.add(oldRoleIDs, "Eski roller yeniden verildi");
+                await i.reply({ content: "Tüm eski roller başarıyla verildi!", flags: MessageFlags.Ephemeral, allowedMentions: { parse: [] } });
+              } catch (err) {
+                await i.reply({ content: "Roller verilirken bir hata oluştu.", flags: MessageFlags.Ephemeral, allowedMentions: { parse: [] } });
+              }
+              collector.resetTimer();
+              break;
+            default:
+              break;
+          }
+          await i.deferUpdate();
+          if (curPage && !curPage.deleted) {
+            // Mesajın bot tarafından gönderilip gönderilmediğini kontrol et
+            if (curPage.author && curPage.author.id !== client.user.id) {
+              console.log(`[ROL LOGS] Mesaj bot tarafından gönderilmemiş, edit edilemiyor: ${curPage.id}`);
+              return;
+            }
+            await curPage.edit({
+              embeds: [embed.setFooter({ text: `${ayarlar.serverName ? ayarlar.serverName : message.guild.name} • ${currentPage} / ${pages.length}`, iconURL: message.guild.iconURL({}) })
+                .setImage("https://cdn.discordapp.com/attachments/996903857084960778/1220468372697907370/x.gif")
+                .setDescription(`${pages[currentPage - 1].map((x, index) => {
+                  const roleNames = Array.isArray(x.rol)
+                    ? x.rol.map(r => {
+                      const role = message.guild.roles.cache.get(r);
+                      return role ? role.name : `Silinen Rol (${r})`;
+                    }).join(", ")
+                    : (() => {
+                      const role = message.guild.roles.cache.get(x.rol);
+                      return role ? role.name : `Silinen Rol (${x.rol})`;
+                    })();
+
+                  return `**${message.guild.emojiGöster(emojiler.AsagiList)} ${index + 1} ** ${roleNames} <t:${String(x.tarih).slice(0, 10)}:R> [**${x.state == "Ekleme" ? "EKLEME" : "KALDIRMA"}**] (<@${x.mod ? x.mod : "Bilinmeyen Yetkili"}>)`;
+                }).join("\n")}`)],
+              allowedMentions: { parse: [] }
+            }).catch(err => {
+              if (err.code === 50005 || err.message?.includes('Cannot edit a message authored by another user')) {
+                console.log(`[ROL LOGS] Mesaj başka kullanıcı tarafından gönderilmiş (50005): ${curPage.id}`);
+              }
+            });
+          }
+        }
+      });
+
+      collector.on("end", () => {
+        if (curPage && !curPage.deleted) {
+          // Mesajın bot tarafından gönderilip gönderilmediğini kontrol et
+          if (curPage.author && curPage.author.id !== client.user.id) {
+            console.log(`[ROL LOGS] Mesaj bot tarafından gönderilmemiş, edit edilemiyor: ${curPage.id}`);
+            return;
+          }
+          curPage.edit({
+            embeds: [embed.setFooter({ text: `${ayarlar.serverName ? ayarlar.serverName : message.guild.name}`, iconURL: message.guild.iconURL({}) })
+              .setImage("https://cdn.discordapp.com/attachments/996903857084960778/1220468372697907370/x.gif")
+              .setDescription(`${message.guild.emojiGöster(emojiler.unlem)} ${uye} isimli üyesinin toplamda **${res.Roles.length || 0}** adet rol bilgisi mevcut.`)],
+            components: [],
+            allowedMentions: { parse: [] }
+          }).catch(err => {
+            if (err.code === 50005 || err.message?.includes('Cannot edit a message authored by another user')) {
+              console.log(`[ROL LOGS] Mesaj başka kullanıcı tarafından gönderilmiş (50005): ${curPage.id}`);
+            }
+          });
+        }
+      });
+    });
+  }
+};
+
+

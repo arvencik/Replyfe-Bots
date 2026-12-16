@@ -1,0 +1,636 @@
+const {
+    Client,
+    Message,
+    ActionRowBuilder,
+    ButtonBuilder,
+    ButtonStyle,
+    StringSelectMenuBuilder,
+    MessageFlags,
+    ContainerBuilder,
+    TextDisplayBuilder,
+    SeparatorBuilder,
+    SeparatorSpacingSize,
+    PermissionFlagsBits,
+} = require("discord.js");
+
+const emojiler = require('../../../../Global/Settings/_emojis.json');
+
+const ROLE_DEFS = {
+    buyucu: {
+        key: "buyucu",
+        name: "Büyücü",
+        team: "Kasaba",
+        hasNightAction: true,
+        canSelfTarget: true,
+        description: "Geceleri bir oyuncuyu büyü ile koruyabilir.",
+    },
+    doktor: {
+        key: "doktor",
+        name: "Doktor",
+        team: "Kasaba",
+        hasNightAction: true,
+        canSelfTarget: true,
+        description: "Geceleri bir oyuncuyu ölümden korur.",
+    },
+    gozcu: {
+        key: "gozcu",
+        name: "Gözcü",
+        team: "Kasaba",
+        hasNightAction: true,
+        canSelfTarget: false,
+        description: "Bir oyuncuyu izler, o oyuncuya gidenleri öğrenir.",
+    },
+    dedektif: {
+        key: "dedektif",
+        name: "Dedektif",
+        team: "Kasaba",
+        hasNightAction: true,
+        canSelfTarget: false,
+        description: "Bir oyuncunun tarafını araştırır.",
+    },
+    vampir: {
+        key: "vampir",
+        name: "Vampir",
+        team: "Vampir",
+        hasNightAction: true,
+        canSelfTarget: false,
+        description: "Geceleri bir kişiyi avlar.",
+    },
+    seriKatil: {
+        key: "seriKatil",
+        name: "Seri Katil",
+        team: "Tarafsız",
+        hasNightAction: true,
+        canSelfTarget: false,
+        description: "Her gece bir kişiyi öldürmeye çalışır.",
+    },
+    bombaci: {
+        key: "bombaci",
+        name: "Bombacı",
+        team: "Tarafsız",
+        hasNightAction: true,
+        canSelfTarget: false,
+        description: "Geceleri bir hedefe bomba bırakır.",
+    },
+    deli: {
+        key: "deli",
+        name: "Deli",
+        team: "Kasaba",
+        hasNightAction: false,
+        canSelfTarget: false,
+        description: "Pasif roldür, gündüz kargaşasıyla oynar.",
+    },
+    soytari: {
+        key: "soytari",
+        name: "Soytarı",
+        team: "Tarafsız",
+        hasNightAction: false,
+        canSelfTarget: false,
+        description: "Gündüz idam edilirse tek başına kazanır.",
+    },
+    provokator: {
+        key: "provokator",
+        name: "Provokatör",
+        team: "Tarafsız",
+        hasNightAction: true,
+        canSelfTarget: false,
+        description: "Bir oyuncuyu hedef alır; ertesi gün üstüne ekstra baskı oluşur.",
+    },
+    koylu: {
+        key: "koylu",
+        name: "Köylü",
+        team: "Kasaba",
+        hasNightAction: false,
+        canSelfTarget: false,
+        description: "Özel gücü yoktur, gündüz doğru kişiyi bulmaya çalışır.",
+    },
+};
+
+const ROLE_OPTIONS = [
+    { label: "Büyücü", value: "buyucu", description: "Koruma büyüsü" },
+    { label: "Doktor", value: "doktor", description: "Koruma" },
+    { label: "Gözcü", value: "gozcu", description: "Ziyaretleri görür" },
+    { label: "Dedektif", value: "dedektif", description: "Taraf araştırır" },
+    { label: "Vampir", value: "vampir", description: "Gece avı" },
+    { label: "Seri Katil", value: "seriKatil", description: "Bağımsız katil" },
+    { label: "Bombacı", value: "bombaci", description: "Patlayıcı hedefi" },
+    { label: "Deli", value: "deli", description: "Pasif rol" },
+    { label: "Soytarı", value: "soytari", description: "İdam edilirse kazanır" },
+    { label: "Provokatör", value: "provokator", description: "Ekstra oy baskısı" },
+];
+
+function shuffle(array) {
+    const copy = [...array];
+    for (let i = copy.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [copy[i], copy[j]] = [copy[j], copy[i]];
+    }
+    return copy;
+}
+
+function escapeName(text) {
+    return String(text || "Bilinmiyor").replace(/[*_~`>|]/g, "");
+}
+
+function emj(guild, key, fallback) {
+    if (!guild) return fallback || '';
+    const emojiValue = key.split('.').reduce((obj, k) => obj?.[k], emojiler);
+    if (!emojiValue) return fallback || '';
+    const r = guild.emojiGöster(emojiValue);
+    return (r && r !== '#EmojiBulunamadı') ? String(r) : (fallback || '');
+}
+
+function buildContainer(title, lines = [], rows = [], footer = null) {
+    const container = new ContainerBuilder();
+    container.addTextDisplayComponents(new TextDisplayBuilder().setContent(title));
+
+    if (lines.length) {
+        container.addSeparatorComponents(new SeparatorBuilder().setSpacing(SeparatorSpacingSize.Small).setDivider(true));
+        container.addTextDisplayComponents(new TextDisplayBuilder().setContent(lines.join("\n")));
+    }
+
+    for (const row of rows) {
+        container.addSeparatorComponents(new SeparatorBuilder().setSpacing(SeparatorSpacingSize.Small).setDivider(true));
+        container.addActionRowComponents(row);
+    }
+
+    if (footer) {
+        container.addSeparatorComponents(new SeparatorBuilder().setSpacing(SeparatorSpacingSize.Small).setDivider(true));
+        container.addTextDisplayComponents(new TextDisplayBuilder().setContent(footer));
+    }
+
+    return container;
+}
+
+async function sendV2(target, title, lines = [], rows = [], footer = null) {
+    return target.send({
+        components: [buildContainer(title, lines, rows, footer)],
+        flags: MessageFlags.IsComponentsV2,
+        allowedMentions: { parse: [] },
+    }).catch(() => null);
+}
+
+async function editV2(message, title, lines = [], rows = [], footer = null) {
+    if (!message) return null;
+    return message.edit({
+        components: [buildContainer(title, lines, rows, footer)],
+        flags: MessageFlags.IsComponentsV2,
+        allowedMentions: { parse: [] },
+    }).catch(() => null);
+}
+
+function getAlivePlayers(game, excludeIds = []) {
+    return game.players.filter((player) => player.alive && !excludeIds.includes(player.id));
+}
+
+function getPlayer(game, id) {
+    return game.players.find((player) => player.id === id);
+}
+
+function playerLabel(player) {
+    return `${escapeName(player.member.displayName)} (${player.member.user.username})`;
+}
+
+function getPlayerOptions(game, excludeIds = [], includeSelf = false, actorId = null) {
+    return getAlivePlayers(game, excludeIds).filter((p) => includeSelf || p.id !== actorId).slice(0, 25).map((player) => ({
+        label: escapeName(player.member.displayName).slice(0, 100),
+        value: player.id,
+        description: "Aktif oyuncu",
+    }));
+}
+
+async function askSelection(user, payload) {
+    const rows = [];
+
+    if (payload.options && payload.options.length) {
+        rows.push(
+            new ActionRowBuilder().addComponents(
+                new StringSelectMenuBuilder()
+                    .setCustomId(payload.customId)
+                    .setPlaceholder(payload.placeholder || "Bir seçim yap")
+                    .setMinValues(payload.minValues || 1)
+                    .setMaxValues(payload.maxValues || 1)
+                    .addOptions(payload.options.slice(0, 25))
+            )
+        );
+    }
+
+    if (payload.allowSkip) {
+        rows.push(
+            new ActionRowBuilder().addComponents(
+                new ButtonBuilder()
+                    .setCustomId(`${payload.customId}_skip`)
+                    .setLabel(payload.skipLabel || "Bu tur pas geç")
+                    .setStyle(ButtonStyle.Secondary)
+            )
+        );
+    }
+
+    if (payload.allowCancel) {
+        rows.push(
+            new ActionRowBuilder().addComponents(
+                new ButtonBuilder()
+                    .setCustomId(`${payload.customId}_cancel`)
+                    .setLabel("İptal")
+                    .setStyle(ButtonStyle.Danger)
+            )
+        );
+    }
+
+    const dmMessage = await sendV2(user, payload.title, payload.lines, rows, payload.footer);
+    if (!dmMessage) return { status: "dm_closed" };
+
+    const interaction = await dmMessage.awaitMessageComponent({
+        filter: (i) => i.user.id === user.id && [payload.customId, `${payload.customId}_skip`, `${payload.customId}_cancel`].includes(i.customId),
+        time: payload.timeout || 180000,
+    }).catch(() => null);
+
+    if (!interaction) {
+        await editV2(dmMessage, payload.title, [...payload.lines, "", "-# Süre dolduğu için seçim pas geçildi."], [], payload.footer);
+        return { status: "timeout" };
+    }
+
+    if (interaction.customId.endsWith("_cancel")) {
+        await interaction.update({
+            components: [buildContainer(payload.title, [...payload.lines, "", `${emj(payload.guild, 'Iptal', '❌')} Kurulum iptal edildi.`], [], payload.footer)],
+            flags: MessageFlags.IsComponentsV2,
+            allowedMentions: { parse: [] },
+        }).catch(() => {});
+        return { status: "cancel" };
+    }
+
+    if (interaction.customId.endsWith("_skip")) {
+        await interaction.update({
+            components: [buildContainer(payload.title, [...payload.lines, "", "⏭️ Pas geçildi."], [], payload.footer)],
+            flags: MessageFlags.IsComponentsV2,
+            allowedMentions: { parse: [] },
+        }).catch(() => {});
+        return { status: "skip" };
+    }
+
+    const values = interaction.values || [];
+    await interaction.update({
+        components: [buildContainer(payload.title, [...payload.lines, "", `${emj(payload.guild, 'Onay', '✅')} Seçim kaydedildi: ${values.map((v) => payload.options.find((o) => o.value === v)?.label || v).join(", ")}`], [], payload.footer)],
+        flags: MessageFlags.IsComponentsV2,
+        allowedMentions: { parse: [] },
+    }).catch(() => {});
+
+    return { status: "ok", values };
+}
+
+async function notifyAll(game, title, lines) {
+    await Promise.allSettled(game.players.map((player) => sendV2(player.member.user, title, lines)));
+}
+
+async function muteAlivePlayers(game, muted, reason = "VK oyunu") {
+    await Promise.allSettled(
+        game.players.map(async (player) => {
+            if (!player.member.voice?.channelId || player.member.voice.channelId !== game.channelId) return;
+            if (!player.member.manageable) return;
+            if (!player.alive && !muted) return player.member.voice.setMute(true, `${reason} / ölü`).catch(() => {});
+            return player.member.voice.setMute(Boolean(muted), reason).catch(() => {});
+        })
+    );
+}
+
+async function setExclusiveSpeaker(game, speakerId = null) {
+    await Promise.allSettled(
+        game.players.map(async (player) => {
+            if (!player.member.voice?.channelId || player.member.voice.channelId !== game.channelId) return;
+            if (!player.member.manageable) return;
+            if (!player.alive) return player.member.voice.setMute(true, "VK oyunu / ölü").catch(() => {});
+
+            const shouldMute = speakerId ? player.id !== speakerId && player.id !== game.hostId : false;
+            return player.member.voice.setMute(shouldMute, speakerId ? "VK oyunu / söz hakkı" : "VK oyunu / gündüz açık").catch(() => {});
+        })
+    );
+}
+
+async function unmuteEveryone(game, reason = "VK oyunu kapandı") {
+    await Promise.allSettled(
+        game.players.map(async (player) => {
+            if (!player.member.voice?.channelId || player.member.voice.channelId !== game.channelId) return;
+            if (!player.member.manageable) return;
+            return player.member.voice.setMute(false, reason).catch(() => {});
+        })
+    );
+}
+
+function assignRoles(game, selectedRoles) {
+    const filled = [...selectedRoles];
+    while (filled.length < game.players.length) filled.push("koylu");
+    const shuffledRoles = shuffle(filled).slice(0, game.players.length);
+
+    game.players.forEach((player, index) => {
+        player.role = shuffledRoles[index] || "koylu";
+        player.alive = true;
+        player.history = [];
+    });
+}
+
+    for (const player of game.players) {
+        const role = ROLE_DEFS[player.role] || ROLE_DEFS.koylu;
+        await sendV2(
+            player.member.user,
+            `## 👑 Rolün: ${role.name}`,
+            [
+                `**Takım:** ${role.team}`,
+                `**Bilgi:** ${role.description}`,
+                "",
+                "Tüm oyun akışı DM üzerinden ilerleyecek.",
+                role.hasNightAction ? "Gece olduğunda sana seçim menüsü açılacak." : "Bu rolde gece aktif bir yeteneğin yok.",
+            ],
+            [],
+            "-# Bu mesaj gizlidir, başka kimseyle paylaşma."
+        );
+    }
+}
+
+async function chooseRoles(game) {
+    const result = await askSelection(game.host.user, {
+        customId: `vk_roles_${game.id}`,
+        title: `## 🧩 VK Rol Kurulumu`,
+        lines: [
+            `Ses kanalındaki oyuncu sayısı: **${game.players.length}**`,
+            "Aşağıdan oyunda aktif olacak rolleri seç.",
+            "Eksik kalan slotlar otomatik olarak **Köylü** olur.",
+        ],
+        options: ROLE_OPTIONS,
+        placeholder: "Rolleri seç",
+        minValues: 1,
+        maxValues: Math.min(ROLE_OPTIONS.length, game.players.length),
+        allowCancel: true,
+        guild: game.guild,
+        timeout: 300000,
+    });
+
+    if (result.status !== "ok") return null;
+    return result.values;
+}
+
+async function finishGame(client, game, result, statusMessage) {
+    game.ended = true;
+    client.feignGames.delete(game.guildId);
+    await setExclusiveSpeaker(game, null);
+    await unmuteEveryone(game, "VK oyunu bitti");
+
+    const summaryLines = [
+        `**Kazanan:** ${result?.winner || "Bilinmiyor"}`,
+        result?.reason ? `**Sebep:** ${result.reason}` : null,
+        "",
+        "Dağıtılan roller:",
+        ...game.players.map((player) => `• ${player.member.toString()} → **${ROLE_DEFS[player.role]?.name || player.role}**`),
+    ].filter(Boolean);
+
+    await notifyAll(game, "🏁 Vampir Köylü Sona Erdi", summaryLines);
+    await editV2(statusMessage, "🏁 VK Oyunu Bitti", summaryLines, [], "-# Yeni oyun için .vk kullanabilirsin.");
+}
+
+async function runGameLifecycle(client, game, statusMessage) {
+    try {
+        await editV2(game.statusMessage, `🎭 VK Kuruluyor`, [
+        await editV2(game.statusMessage, `## ${emj(game.guild, 'tac', '🎭')} VK Kuruluyor`, [
+            `Moderatör: ${game.host.toString()}`,
+            `Oyuncular: **${game.players.length}**`,
+            "Rol seçimi DM üzerinden bekleniyor...",
+        ], [], "-# Kurulum başlatıldı");
+
+        const selectedRoles = await chooseRoles(game);
+        if (!selectedRoles) {
+            client.feignGames.delete(game.guildId);
+            await editV2(game.statusMessage, `## ${emj(game.guild, 'Iptal', '❌')} VK İptal`, ["Rol seçimi tamamlanmadı, oyun kapatıldı."], []);
+            return;
+        }
+
+        const dmChecks = await Promise.allSettled(
+            game.players.map(async (player) => {
+                const msg = await sendV2(player.member.user, `## ${emj(game.guild, 'mesaj', '📬')} VK Hazırlık`, ["Birazdan rolün ve oyun menülerin DM üzerinden gelecek."]);
+                if (!msg) throw new Error(player.id);
+                player.seedMessage = msg;
+            })
+        );
+
+        const failedDMs = dmChecks.filter((x) => x.status === "rejected").map((x) => x.reason?.message).filter(Boolean);
+        if (failedDMs.length) {
+            client.feignGames.delete(game.guildId);
+            await sendV2(game.host.user, `## ${emj(game.guild, 'Iptal', '❌')} Oyun Başlatılamadı`, [
+                "Bazı oyuncuların DM kanalı kapalı olduğu için oyun durduruldu.",
+                failedDMs.map((id) => `<@${id}>`).join(", "),
+            ]);
+            await editV2(game.statusMessage, `## ${emj(game.guild, 'Iptal', '❌')} VK İptal`, ["Bazı oyuncular DM alamadığı için oyun kapatıldı."], []);
+            return;
+        }
+
+        assignRoles(game, selectedRoles);
+        await sendRoleCards(game);
+
+        await editV2(game.statusMessage, `## ${emj(game.guild, 'tac', '🎭')} VK Başladı`, [
+            `Oyuncular: ${game.players.map((p) => p.member.toString()).join(", ")}`,
+            `Seçilen özel roller: **${selectedRoles.map((role) => ROLE_DEFS[role]?.name || role).join(", ")}**`,
+            "Muhtar seçimi DM üzerinden gönderildi.",
+        ], [], "-# Tüm akış özel mesajlar üzerinden ilerler");
+
+        await electMuhtar(game);
+
+        while (!game.ended) {
+            game.round += 1;
+            game.phase = "night";
+
+            await muteAlivePlayers(game, true, "VK oyunu / gece");
+            await sendV2(game.textChannel, `## ${emj(game.guild, 'ses', '🌙')} Gece ${game.round}`, [
+                "Gece başladı. Bot tüm mikrofonları kapattı.",
+                "Gece rolün varsa DM menün açıldı; yoksa sabahı bekle.",
+            ]);
+
+            const actions = await collectNightActions(game);
+            const nightResult = await resolveNight(game, actions);
+
+            const deadPlayers = nightResult.deadIds.map((id) => getPlayer(game, id)).filter(Boolean);
+            await sendV2(game.textChannel, `## ${emj(game.guild, 'mesaj', '☀️')} Sabah ${game.round} Raporu`, deadPlayers.length ? [
+                `Ölen oyuncular: ${deadPlayers.map((p) => p.member.toString()).join(", ")}`,
+                ...deadPlayers.map((p) => `• ${p.member.toString()} → ${p.deathReason || "Bilinmiyor"}`),
+            ] : ["Bu gece ölen olmadı."]);
+
+            const winAfterNight = evaluateWin(game, null);
+            if (winAfterNight) {
+                await finishGame(client, game, winAfterNight, statusMessage);
+                break;
+            }
+
+            game.phase = "day";
+            await muteAlivePlayers(game, false, "VK oyunu / gündüz");
+            await sendV2(game.textChannel, `## ${emj(game.guild, 'mesaj', '☀️')} Gündüz ${game.round}`, [
+                deadPlayers.length ? `Gece kayıpları: ${deadPlayers.map((p) => p.member.toString()).join(", ")}` : "Bu gece kimse ölmedi.",
+                "Gündüz mikrofonlar açıldı. Moderatör panelinden söz hakkı yönetilecek.",
+            ]);
+
+            await editV2(game.statusMessage, `## ${emj(game.guild, 'mesaj', '☀️')} Gündüz ${game.round}`, [
+                `Hayatta kalanlar: ${getAlivePlayers(game).map((p) => p.member.toString()).join(", ")}`,
+                deadPlayers.length ? `Gece ölenler: ${deadPlayers.map((p) => p.member.toString()).join(", ")}` : "Gece ölen olmadı.",
+                game.muhtarId ? `Muhtar: ${getPlayer(game, game.muhtarId)?.member.toString() || "Bilinmiyor"}` : "Muhtar yok",
+            ], [], "-# Moderatör paneli DM üzerinden aktif");
+
+            const panelDecision = await sendModeratorDayPanel(game, deadPlayers.length ? [`Gece ölenler: ${deadPlayers.map((p) => p.member.toString()).join(", ")}`] : ["Gece ölen olmadı."]);
+
+            if (panelDecision.action === "end") {
+                await finishGame(client, game, { winner: "Moderatör sonlandırdı", reason: "Oyun manuel kapatıldı." }, statusMessage);
+                break;
+            }
+
+            if (panelDecision.action === "vote") {
+                const dayVote = await runDayVote(game);
+                if (dayVote.executed) {
+                    await notifyAll(game, `## ⚖️ Gündüz Kararı ${game.round}`, [
+                        `${dayVote.executed.member.toString()} gündüz oylaması ile oyundan düştü.`,
+                        dayVote.reason || "",
+                    ].filter(Boolean));
+
+                    await sendV2(game.host.user, `## ⚖️ Gündüz Sonucu ${game.round}`, [
+                        `${dayVote.executed.member.toString()} elendi.`,
+                        `Rolü: **${ROLE_DEFS[dayVote.executed.role]?.name || dayVote.executed.role}**`,
+                        dayVote.reason || "",
+                    ].filter(Boolean));
+                } else {
+                    await sendV2(game.textChannel, `## ${emj(game.guild, 'Cezalandırıldı', '⚖️')} Gündüz Kararı ${game.round}`, [dayVote.reason || "Bu tur kimse elenmedi."]);
+                }
+
+                const winAfterDay = evaluateWin(game, dayVote.executed || null);
+                if (winAfterDay) {
+                    await finishGame(client, game, winAfterDay, statusMessage);
+                    break;
+                }
+            }
+        }
+    } catch (error) {
+        client.feignGames.delete(game.guildId);
+        await editV2(statusMessage, `## ${emj(game.guild, 'Iptal', '❌')} VK Hatası`, [
+            "Oyun akışı sırasında beklenmeyen bir hata oluştu.",
+            `Detay: ${escapeName(error.message).slice(0, 150)}`,
+        ], []);
+        await unmuteEveryone(game, "VK hatası");
+    }
+}
+
+module.exports = {
+    Isim: "vk",
+    Komut: ["vk", "feign", "vampirkoylu", "vampir-koylu", "vampirköylü"],
+    Kullanim: "vk",
+    Aciklama: "Ses kanalında DM tabanlı Vampir Köylü / Feign oyunu başlatır.",
+    Kategori: "fun",
+    Extend: true,
+
+    /**
+     * @param {Client} client
+     */
+    onLoad: function (client) {
+        if (!client.feignGames) client.feignGames = new Map();
+    },
+
+    /**
+     * @param {Client} client
+     * @param {Message} message
+     * @param {Array<String>} args
+     */
+    onRequest: async function (client, message, args = []) {
+        const specialRoleIds = [
+            ...(Array.isArray(roller?.vkSorumlusu) ? roller.vkSorumlusu : []),
+            ...(Array.isArray(roller?.kurucuRolleri) ? roller.kurucuRolleri : []),
+            ...(Array.isArray(roller?.üstYönetimRolleri) ? roller.üstYönetimRolleri : []),
+        ];
+
+        const hasSpecialPermission = !specialRoleIds.length || specialRoleIds.some((id) => message.member.roles.cache.has(id));
+        const isAdmin = message.member.permissions.has(PermissionFlagsBits.Administrator);
+        if (!hasSpecialPermission && !isAdmin) {
+            return message.reply({ content: "Bu oyunu yönetmek için yeterli yetkin yok.", allowedMentions: { parse: [] } }).then((msg) => setTimeout(() => msg.delete().catch(() => {}), 5000));
+        }
+
+        const subCommand = String(args[0] || "").toLowerCase();
+        if (["bitir", "durdur", "kapat", "stop", "end"].includes(subCommand)) {
+            const activeGame = client.feignGames.get(message.guild.id);
+            if (!activeGame) {
+                return message.reply({ content: "Şu anda aktif bir VK oyunu yok.", allowedMentions: { parse: [] } }).then((msg) => setTimeout(() => msg.delete().catch(() => {}), 5000));
+            }
+
+            const extraReason = args.slice(1).join(" ").trim();
+            await finishGame(
+                client,
+                activeGame,
+                {
+                    winner: "Oyun sonlandırıldı",
+                    reason: `${message.member} komut ile oyunu bitirdi.${extraReason ? ` Sebep: ${extraReason}` : ""}`,
+                },
+                activeGame.statusMessage
+            );
+
+            return message.reply({ content: "Aktif VK oyunu kapatıldı.", allowedMentions: { parse: [] } }).then((msg) => setTimeout(() => msg.delete().catch(() => {}), 5000));
+        }
+
+        if (client.feignGames.has(message.guild.id)) {
+            return message.reply({ content: "Bu sunucuda zaten aktif bir VK / Feign oyunu var. Bitirmek için .vk bitir kullanabilirsin.", allowedMentions: { parse: [] } }).then((msg) => setTimeout(() => msg.delete().catch(() => {}), 6000));
+        }
+
+        if (!message.member.voice?.channel) {
+            return message.reply({ content: "Bu komutu kullanmak için bir ses kanalında olmalısın.", allowedMentions: { parse: [] } }).then((msg) => setTimeout(() => msg.delete().catch(() => {}), 5000));
+        }
+
+        const me = message.guild.members.me;
+        if (!me.permissions.has(PermissionFlagsBits.MuteMembers)) {
+            return message.reply({ content: "Botta **Üyeleri Sustur** yetkisi yok. Gündüz/gece mikrofon yönetimi için bu izin gerekli.", allowedMentions: { parse: [] } }).then((msg) => setTimeout(() => msg.delete().catch(() => {}), 7000));
+        }
+
+        const players = [...message.member.voice.channel.members.values()].filter((member) => !member.user.bot);
+        if (players.length < 5) {
+            return message.reply({ content: "VK oyunu için aynı ses kanalında en az **5** oyuncu olmalı.", allowedMentions: { parse: [] } }).then((msg) => setTimeout(() => msg.delete().catch(() => {}), 6000));
+        }
+
+        if (players.length > 25) {
+            return message.reply({ content: "DM seçim menüleri nedeniyle bu sistem en fazla **25** oyuncu ile çalışır.", allowedMentions: { parse: [] } }).then((msg) => setTimeout(() => msg.delete().catch(() => {}), 6000));
+        }
+
+        const game = {
+            id: Math.random().toString(36).slice(2, 8),
+            guildId: message.guild.id,
+            channelId: message.member.voice.channel.id,
+            hostId: message.author.id,
+            host: message.member,
+            guild: message.guild,
+            players: players.map((member) => ({
+                id: member.id,
+                member,
+                role: "koylu",
+                alive: true,
+                deathReason: null,
+                history: [],
+            })),
+            round: 0,
+            phase: "setup",
+            muhtarId: null,
+            provokedId: null,
+            ended: false,
+        };
+
+        client.feignGames.set(message.guild.id, game);
+
+        const textChannel = message.channel;
+        game.textChannel = textChannel;
+
+        const statusMessage = await textChannel.send({
+            components: [buildContainer(`## ${emj(message.guild, 'tac', '🎭')} Vampir Köylü Kuruluyor`, [
+                `Ses kanalı: ${message.member.voice.channel.toString()}`,
+                `Oyuncular: ${players.map((member) => member.toString()).join(", ")}`,
+                "Rol seçimi ve tüm oyun akışı DM üzerinden ilerleyecek.",
+                "Bitirmek için: **.vk bitir**",
+            ], [], "-# .vk komutu ile başlatıldı")],
+            flags: MessageFlags.IsComponentsV2,
+            allowedMentions: { parse: [] },
+        }).catch(() => null);
+
+        if (!statusMessage) {
+            client.feignGames.delete(message.guild.id);
+            return;
+        }
+
+        game.statusMessage = statusMessage;
+        runGameLifecycle(client, game, statusMessage);
+    },
+};

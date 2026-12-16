@@ -1,0 +1,88 @@
+let botcuk = [
+
+  {
+    name: "Mainframe",
+    namespace: "Berq",
+    script: "main.berq",
+    watch: false,
+    exec_mode: "fork",
+    node_args: "--max-old-space-size=2048 --no-deprecation",
+    max_memory_restart: "2048M",
+    cwd: require('path').join(__dirname, 'Server', 'Voucher'),
+  },
+  {
+    name: "Controller",
+    namespace: "Berq",
+    script: 'main.berq',
+    watch: false,
+    exec_mode: "fork",
+    node_args: "--max-old-space-size=1024 --no-deprecation",
+    max_memory_restart: "1G",
+    cwd: require('path').join(__dirname, 'Server', 'Controller'),
+  },
+  {
+    name: "Security_I",
+    namespace: "Berq",
+    script: 'main.berq',
+    watch: false,
+    exec_mode: "fork",
+    node_args: "--max-old-space-size=768 --no-deprecation",
+    max_memory_restart: "1G",
+    cwd: require('path').join(__dirname, 'Server', 'Guard_I'),
+  },
+  {
+    name: "Security_II",
+    namespace: "Berq",
+    script: 'main.berq',
+    watch: false,
+    exec_mode: "fork",
+    node_args: "--max-old-space-size=768 --no-deprecation",
+    max_memory_restart: "1G",
+    cwd: require('path').join(__dirname, 'Server', 'Guard_II'),
+  },
+  {
+    name: "Distributors",
+    namespace: "Berq",
+    script: 'main.berq',
+    watch: false,
+    exec_mode: "fork",
+    node_args: "--max-old-space-size=1024",
+    max_memory_restart: "1G",
+    cwd: require('path').join(__dirname, 'Server', 'Distributors'),
+  },
+  {
+    name: "Stats",
+    namespace: "Berq",
+    script: 'main.berq',
+    watch: false,
+    exec_mode: "fork",
+    node_args: "--max-old-space-size=512 --no-deprecation",
+    max_memory_restart: "512M",
+    cwd: require('path').join(__dirname, 'Server', 'Stats'),
+  },
+  // RoleSync bu projede devre dışı
+  // {
+  //   name: "RoleSync",
+  //   namespace: "Arven",
+  //   script: 'main.berq',
+  //   watch: false,
+  //   exec_mode: "fork",
+  //   node_args: "--max-old-space-size=512 --no-deprecation",
+  //   max_memory_restart: "512M",
+  //   cwd: require('path').join(__dirname, 'Server', 'RoleSync'),
+  // },
+  {
+    name: "Logger",
+    namespace: "Berq",
+    script: 'main.berq',
+    watch: false,
+    exec_mode: "fork",
+    node_args: "--max-old-space-size=256 --no-deprecation",
+    max_memory_restart: "256M",
+    cwd: require('path').join(__dirname, 'Server', 'Logger'),
+  },
+];
+
+module.exports = {
+  apps: botcuk
+};

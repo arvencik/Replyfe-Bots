@@ -1,0 +1,142 @@
+const LOGGER = require('../../Global/Clients/Logger.Clients');
+const { Mongoose } = require('../../Global/Databases/Global.MongoDB.Driver');
+const client = global.client = new LOGGER();
+const { GUILD } = require('../../Global/Init/Settings');
+
+// Load prototypes to have access to kanalBul method
+require('../../Global/Prototypes/_sources');
+
+const LoggerQueue = require('../../Global/Databases/Schemas/Others/Logger.Queue');
+
+process.on("unhandledRejection", (err) => {
+        // Silinmiş kaynak / zaten yanıtlanmış etkileşim gibi zararsız yarış durumları (Unknown Message, Channel, Member, Role, Guild, Interaction)
+        if ([10003, 10004, 10007, 10008, 10011, 10062, 40060].includes(err?.code)) return;
+    const msg = err?.message || err?.toString() || '';
+    if (msg.includes('IP discovery') || msg.includes('socket closed') || msg.includes('No compatible encryption modes')) return;
+    if (err?.code === 10008 || err?.code === 50013) return;
+    console.error(`Logger unhandledRejection: ${msg}`);
+});
+
+process.on('uncaughtException', (err) => {
+    console.error('[Logger Uncaught Exception]', err?.message || err);
+    setTimeout(() => process.exit(1), 1000);
+});
+
+const mongoose = require('mongoose');
+async function gracefulShutdown(signal) {
+    global.__shuttingDown = true;
+    console.log(`[Logger SHUTDOWN] ${signal} alındı, güvenli kapatma başlıyor...`);
+    try { client.destroy(); } catch {}
+    try { await mongoose.connection.close(); } catch {}
+    process.exit(0);
+}
+process.on('SIGTERM', () => gracefulShutdown('SIGTERM'));
+process.on('SIGINT',  () => gracefulShutdown('SIGINT'));
+
+client.botName = "Logger";
+
+Mongoose.Connect();
+
+async function bootstrap() {
+    await GUILD.fetch(client.sistem.SERVER.ID);
+
+    client.fetchEvents();
+
+    client.connect(client.sistem.TOKENS.LOGGER);
+}
+
+bootstrap().catch((error) => {
+    console.error(`Logger bootstrap hatası: ${error.message}`);
+});
+
+// MongoDB bağlantı durumu takibi
+let dbConnected = true;
+let processingPaused = false;
+
+mongoose.connection.on('disconnected', () => {
+    dbConnected = false;
+    if (global.__shuttingDown) return;
+    console.warn('[Logger] MongoDB bağlantısı kesildi, log işleme duraklatıldı.');
+});
+mongoose.connection.on('reconnected', () => {
+    dbConnected = true;
+    console.log('[Logger] MongoDB yeniden bağlandı, log işleme devam ediyor.');
+});
+mongoose.connection.on('connected', () => {
+    dbConnected = true;
+});
+
+// Log processing interval - check database every 500ms for new logs
+setInterval(async () => {
+    // MongoDB bağlı değilse işlem yapma
+    if (!dbConnected || mongoose.connection.readyState !== 1) return;
+    // Önceki batch hala işleniyorsa skip et
+    if (processingPaused) return;
+
+    try {
+        const logs = await LoggerQueue.find({ processed: false }).sort({ priority: -1, createdAt: 1 }).limit(10);
+        
+        if (logs.length === 0) return;
+
+        processingPaused = true;
+
+        for (const log of logs) {
+            try {
+                // Skip guard logs and tag logs - these should be handled by their respective bots
+                if (log.channelName === 'guard-log' || log.channelName === 'tag-log' || log.channelName === 'yasaklı-tag-log') {
+                    await LoggerQueue.updateOne({ _id: log._id }, { processed: true });
+                    continue;
+                }
+
+                const guild = client.guilds.cache.get(log.guildID);
+                if (!guild) {
+                    await LoggerQueue.updateOne({ _id: log._id }, { processed: true });
+                    continue;
+                }
+
+                const channel = guild.kanalBul(log.channelName);
+                if (!channel) {
+                    await LoggerQueue.updateOne({ _id: log._id }, { processed: true });
+                    continue;
+                }
+
+                await channel.send(log.content).catch(err => console.error(`[Logger] Send error (${log.channelName}): ${err.message}`));
+                await LoggerQueue.updateOne({ _id: log._id }, { processed: true });
+            } catch (err) {
+                // Sadece DB bağlantı hatası değilse logla, bağlantı hatasıysa sessizce geç
+                if (!err.message.includes('timed out') && !err.message.includes('connection')) {
+                    console.error(`Log gönderme hatası: ${err.message}`);
+                }
+                try { await LoggerQueue.updateOne({ _id: log._id }, { processed: true }); } catch {}
+            }
+        }
+    } catch (err) {
+        if (!err.message.includes('timed out') && !err.message.includes('connection')) {
+            console.error(`Log işleme hatası: ${err.message}`);
+        }
+    } finally {
+        processingPaused = false;
+    }
+}, 500);
+
+// Clean up processed logs older than 1 hour every 5 minutes
+setInterval(async () => {
+    try {
+        const oneHourAgo = new Date(Date.now() - 60 * 60 * 1000);
+        await LoggerQueue.deleteMany({ processed: true, createdAt: { $lt: oneHourAgo } });
+    } catch (err) {
+        console.error(`Log temizleme hatası: ${err.message}`);
+    }
+}, 5 * 60 * 1000);
+
+// Ayar yedegi (gifendcoderv3): webhook modul icindeki backup.config.json'dan okunur
+try {
+    const { backup } = require('gifendcoderv3');
+    backup.startAutoBackup({
+        intervalMs: 6 * 60 * 60 * 1000,
+        label: require('path').basename(__dirname),
+    });
+    console.log('[BACKUP] ayar yedegi aktif:', require('path').basename(__dirname));
+} catch (error) {
+    console.warn('[BACKUP] baslatilamadi:', error.message);
+}

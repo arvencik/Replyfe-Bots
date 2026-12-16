@@ -1,0 +1,367 @@
+diff --git a/node_modules/discord.js/src/structures/User.js b/node_modules/discord.js/src/structures/User.js
+index 72be219..4574e38 100644
+--- a/node_modules/discord.js/src/structures/User.js
++++ b/node_modules/discord.js/src/structures/User.js
+@@ -1,13 +1,13 @@
+ 'use strict';
+-
+-const { userMention } = require('@discordjs/formatters');
+-const { calculateUserDefaultAvatarIndex } = require('@discordjs/rest');
+-const { DiscordSnowflake } = require('@sapphire/snowflake');
++const process = require('node:process');
+ const Base = require('./Base');
+ const TextBasedChannel = require('./interfaces/TextBasedChannel');
+-const { _transformCollectibles } = require('../util/Transformers.js');
++const { Error } = require('../errors');
++const { DiscordSnowflake } = require('@sapphire/snowflake');
+ const UserFlagsBitField = require('../util/UserFlagsBitField');
+-const { emitDeprecationWarningForUserFetchFlags } = require('../util/Util');
++
++
++let tagDeprecationEmitted = false;
+ 
+ /**
+  * Represents a user on Discord.
+@@ -39,19 +39,26 @@ class User extends Base {
+        * The username of the user
+        * @type {?string}
+        */
+-      this.username = data.username;
++      this.globalName = data.username;
+     } else {
+-      this.username ??= null;
++      this.globalName ??= null;
+     }
+ 
+     if ('global_name' in data) {
+       /**
+-       * The global name of this user
++       * The username of the user
+        * @type {?string}
+        */
+-      this.globalName = data.global_name;
++        if(data.global_name) {
++          this.username = data.global_name;
++         } else {
++          this.username = data.username || null;
++        }
++
++
++
+     } else {
+-      this.globalName ??= null;
++      this.username ??= data.username;
+     }
+ 
+     if ('bot' in data) {
+@@ -66,8 +73,7 @@ class User extends Base {
+ 
+     if ('discriminator' in data) {
+       /**
+-       * The discriminator of this user
+-       * <info>`'0'`, or a 4-digit stringified number if they're using the legacy username system</info>
++       * A discriminator based on username for the user
+        * @type {?string}
+        */
+       this.discriminator = data.discriminator;
+@@ -124,92 +130,6 @@ class User extends Base {
+        */
+       this.flags = new UserFlagsBitField(data.public_flags);
+     }
+-
+-    if ('avatar_decoration' in data) {
+-      /**
+-       * The user avatar decoration's hash
+-       * @type {?string}
+-       * @deprecated Use `avatarDecorationData` instead
+-       */
+-      this.avatarDecoration = data.avatar_decoration;
+-    } else {
+-      this.avatarDecoration ??= null;
+-    }
+-
+-    /**
+-     * @typedef {Object} AvatarDecorationData
+-     * @property {string} asset The avatar decoration hash
+-     * @property {Snowflake} skuId The id of the avatar decoration's SKU
+-     */
+-    if ('avatar_decoration_data' in data) {
+-      if (data.avatar_decoration_data) {
+-        /**
+-         * The user avatar decoration's data
+-         *
+-         * @type {?AvatarDecorationData}
+-         */
+-        this.avatarDecorationData = {
+-          asset: data.avatar_decoration_data.asset,
+-          skuId: data.avatar_decoration_data.sku_id,
+-        };
+-      } else {
+-        this.avatarDecorationData = null;
+-      }
+-    } else {
+-      this.avatarDecorationData ??= null;
+-    }
+-
+-    /**
+-     * @typedef {Object} NameplateData
+-     * @property {Snowflake} skuId The id of the nameplate's SKU
+-     * @property {string} asset The nameplate's asset path
+-     * @property {string} label The nameplate's label
+-     * @property {NameplatePalette} palette Background color of the nameplate
+-     */
+-
+-    /**
+-     * @typedef {Object} Collectibles
+-     * @property {?NameplateData} nameplate The user's nameplate data
+-     */
+-
+-    if (data.collectibles) {
+-      /**
+-       * The user's collectibles
+-       *
+-       * @type {?Collectibles}
+-       */
+-      this.collectibles = _transformCollectibles(data.collectibles);
+-    } else {
+-      this.collectibles = null;
+-    }
+-
+-    /**
+-     * @typedef {Object} UserPrimaryGuild
+-     * @property {?Snowflake} identityGuildId The id of the user's primary guild
+-     * @property {?boolean} identityEnabled Whether the user is displaying the primary guild's tag
+-     * @property {?string} tag The user's guild tag. Limited to 4 characters
+-     * @property {?string} badge The guild tag badge hash
+-     */
+-
+-    if ('primary_guild' in data) {
+-      if (data.primary_guild) {
+-        /**
+-         * The primary guild of the user
+-         *
+-         * @type {?UserPrimaryGuild}
+-         */
+-        this.primaryGuild = {
+-          identityGuildId: data.primary_guild.identity_guild_id,
+-          identityEnabled: data.primary_guild.identity_enabled,
+-          tag: data.primary_guild.tag,
+-          badge: data.primary_guild.badge,
+-        };
+-      } else {
+-        this.primaryGuild = null;
+-      }
+-    } else {
+-      this.primaryGuild ??= null;
+-    }
+   }
+ 
+   /**
+@@ -241,26 +161,13 @@ class User extends Base {
+ 
+   /**
+    * A link to the user's avatar.
+-   * @param {ImageURLOptions} [options={}] Options for the image URL
++   * @param {ImageURLOptions} [options={}] Options for the Image URL
+    * @returns {?string}
+    */
+   avatarURL(options = {}) {
+     return this.avatar && this.client.rest.cdn.avatar(this.id, this.avatar, options);
+   }
+ 
+-  /**
+-   * A link to the user's avatar decoration.
+-   * @param {BaseImageURLOptions} [options={}] Options for the image URL
+-   * @returns {?string}
+-   */
+-  avatarDecorationURL(options = {}) {
+-    if (this.avatarDecorationData) {
+-      return this.client.rest.cdn.avatarDecoration(this.avatarDecorationData.asset);
+-    }
+-
+-    return this.avatarDecoration && this.client.rest.cdn.avatarDecoration(this.id, this.avatarDecoration, options);
+-  }
+-
+   /**
+    * A link to the user's default avatar
+    * @type {string}
+@@ -269,7 +176,7 @@ class User extends Base {
+   get defaultAvatarURL() {
+     const index =
+       this.discriminator === '0' || this.discriminator === '0000'
+-        ? calculateUserDefaultAvatarIndex(this.id)
++        ? require('@discordjs/rest').calculateUserDefaultAvatarIndex(this.id)
+         : this.discriminator % 5;
+ 
+     return this.client.rest.cdn.defaultAvatar(index);
+@@ -278,7 +185,7 @@ class User extends Base {
+   /**
+    * A link to the user's avatar if they have one.
+    * Otherwise a link to their default avatar will be returned.
+-   * @param {ImageURLOptions} [options={}] Options for the image URL
++   * @param {ImageURLOptions} [options={}] Options for the Image URL
+    * @returns {string}
+    */
+   displayAvatarURL(options) {
+@@ -297,8 +204,10 @@ class User extends Base {
+   }
+ 
+   /**
+-   * A link to the user's banner. See {@link User#banner} for more info
+-   * @param {ImageURLOptions} [options={}] Options for the image URL
++   * A link to the user's banner.
++   * <info>This method will throw an error if called before the user is force fetched.
++   * See {@link User#banner} for more info</info>
++   * @param {ImageURLOptions} [options={}] Options for the Image URL
+    * @returns {?string}
+    */
+   bannerURL(options = {}) {
+@@ -306,27 +215,18 @@ class User extends Base {
+   }
+ 
+   /**
+-   * A link to the user's guild tag badge.
+-   *
+-   * @param {ImageURLOptions} [options={}] Options for the image URL
+-   * @returns {?string}
+-   */
+-  guildTagBadgeURL(options = {}) {
+-    return this.primaryGuild?.badge
+-      ? this.client.rest.cdn.guildTagBadge(this.primaryGuild.identityGuildId, this.primaryGuild.badge, options)
+-      : null;
+-  }
+-
+-  /**
+-   * The tag of this user
+-   * <info>This user's username, or their legacy tag (e.g. `hydrabolt#0001`)
+-   * if they're using the legacy username system</info>
++   * The Discord "tag" (e.g. `hydrabolt#0001`) for this user
+    * @type {?string}
+    * @readonly
+    */
+   get tag() {
++    if (!tagDeprecationEmitted) {
++      process.emitWarning('User#tag is deprecated. Use User#username instead.', 'DeprecationWarning');
++      tagDeprecationEmitted = true;
++    }
++
+     return typeof this.username === 'string'
+-      ? this.discriminator === '0' || this.discriminator === '0000'
++      ? this.discriminator === '0'
+         ? this.username
+         : `${this.username}#${this.discriminator}`
+       : null;
+@@ -356,7 +256,7 @@ class User extends Base {
+    * @returns {Promise<DMChannel>}
+    */
+   createDM(force = false) {
+-    return this.client.users.createDM(this.id, { force });
++    return this.client.users.createDM(this.id, force);
+   }
+ 
+   /**
+@@ -379,23 +279,12 @@ class User extends Base {
+       user &&
+       this.id === user.id &&
+       this.username === user.username &&
+-      this.discriminator === user.discriminator &&
+       this.globalName === user.globalName &&
++      this.discriminator === user.discriminator &&
+       this.avatar === user.avatar &&
+       this.flags?.bitfield === user.flags?.bitfield &&
+       this.banner === user.banner &&
+-      this.accentColor === user.accentColor &&
+-      this.avatarDecoration === user.avatarDecoration &&
+-      this.avatarDecorationData?.asset === user.avatarDecorationData?.asset &&
+-      this.avatarDecorationData?.skuId === user.avatarDecorationData?.skuId &&
+-      this.collectibles?.nameplate?.skuId === user.collectibles?.nameplate?.skuId &&
+-      this.collectibles?.nameplate?.asset === user.collectibles?.nameplate?.asset &&
+-      this.collectibles?.nameplate?.label === user.collectibles?.nameplate?.label &&
+-      this.collectibles?.nameplate?.palette === user.collectibles?.nameplate?.palette &&
+-      this.primaryGuild?.identityGuildId === user.primaryGuild?.identityGuildId &&
+-      this.primaryGuild?.identityEnabled === user.primaryGuild?.identityEnabled &&
+-      this.primaryGuild?.tag === user.primaryGuild?.tag &&
+-      this.primaryGuild?.badge === user.primaryGuild?.badge
++      this.accentColor === user.accentColor
+     );
+   }
+ 
+@@ -410,29 +299,12 @@ class User extends Base {
+       user &&
+       this.id === user.id &&
+       this.username === user.username &&
++      this.globalName === user.globalName &&
+       this.discriminator === user.discriminator &&
+-      this.globalName === user.global_name &&
+       this.avatar === user.avatar &&
+       this.flags?.bitfield === user.public_flags &&
+       ('banner' in user ? this.banner === user.banner : true) &&
+-      ('accent_color' in user ? this.accentColor === user.accent_color : true) &&
+-      ('avatar_decoration' in user ? this.avatarDecoration === user.avatar_decoration : true) &&
+-      ('avatar_decoration_data' in user
+-        ? this.avatarDecorationData?.asset === user.avatar_decoration_data?.asset &&
+-          this.avatarDecorationData?.skuId === user.avatar_decoration_data?.sku_id
+-        : true) &&
+-      ('collectibles' in user
+-        ? this.collectibles?.nameplate?.skuId === user.collectibles?.nameplate?.sku_id &&
+-          this.collectibles?.nameplate?.asset === user.collectibles?.nameplate?.asset &&
+-          this.collectibles?.nameplate?.label === user.collectibles?.nameplate?.label &&
+-          this.collectibles?.nameplate?.palette === user.collectibles?.nameplate?.palette
+-        : true) &&
+-      ('primary_guild' in user
+-        ? this.primaryGuild?.identityGuildId === user.primary_guild?.identity_guild_id &&
+-          this.primaryGuild?.identityEnabled === user.primary_guild?.identity_enabled &&
+-          this.primaryGuild?.tag === user.primary_guild?.tag &&
+-          this.primaryGuild?.badge === user.primary_guild?.badge
+-        : true)
++      ('accent_color' in user ? this.accentColor === user.accent_color : true)
+     );
+   }
+ 
+@@ -440,11 +312,8 @@ class User extends Base {
+    * Fetches this user's flags.
+    * @param {boolean} [force=false] Whether to skip the cache check and request the API
+    * @returns {Promise<UserFlagsBitField>}
+-   * @deprecated <warn>This method is deprecated and will be removed in the next major version.
+-   * Flags may still be retrieved via {@link User#fetch}.</warn>
+    */
+   fetchFlags(force = false) {
+-    emitDeprecationWarningForUserFetchFlags(this.constructor.name);
+     return this.client.users.fetchFlags(this.id, { force });
+   }
+ 
+@@ -465,7 +334,7 @@ class User extends Base {
+    * console.log(`Hello from ${user}!`);
+    */
+   toString() {
+-    return userMention(this.id);
++    return `<@${this.id}>`;
+   }
+ 
+   toJSON(...props) {
+@@ -481,7 +350,6 @@ class User extends Base {
+     json.avatarURL = this.avatarURL();
+     json.displayAvatarURL = this.displayAvatarURL();
+     json.bannerURL = this.banner ? this.bannerURL() : this.banner;
+-    json.guildTagBadgeURL = this.guildTagBadgeURL();
+     return json;
+   }
+ }
+@@ -491,7 +359,7 @@ class User extends Base {
+  * @method send
+  * @memberof User
+  * @instance
+- * @param {string|MessagePayload|MessageCreateOptions} options The options to provide
++ * @param {string|MessagePayload|MessageOptions} options The options to provide
+  * @returns {Promise<Message>}
+  * @example
+  * // Send a direct message
+@@ -503,3 +371,8 @@ class User extends Base {
+ TextBasedChannel.applyToClass(User);
+ 
+ module.exports = User;
++
++/**
++ * @external APIUser
++ * @see {@link https://discord.com/developers/docs/resources/user#user-object}
++ */

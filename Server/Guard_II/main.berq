@@ -1,0 +1,55 @@
+const { ARVEN } = require('../../Global/Clients/Guard.Clients');
+const { Mongoose } = require('../../Global/Databases/Global.MongoDB.Driver');
+const client = global.client = new ARVEN();
+const { GUILD } = require('../../Global/Init/Settings');
+const { Collection } = require('discord.js');
+
+// IP discovery hatalarını yakala
+process.on("unhandledRejection", (err) => {
+        // Silinmiş kaynak / zaten yanıtlanmış etkileşim gibi zararsız yarış durumları (Unknown Message, Channel, Member, Role, Guild, Interaction)
+        if ([10003, 10004, 10007, 10008, 10011, 10062, 40060].includes(err?.code)) return;
+    const msg = err?.message || err?.toString() || '';
+    if (msg.includes('IP discovery') || msg.includes('socket closed') || msg.includes('No compatible encryption modes')) return;
+    if (err?.code === 10008 || err?.code === 50013) return;
+    console.error('[Guard_II Unhandled Rejection]', msg);
+});
+
+process.on('uncaughtException', (err) => {
+    console.error('[Guard_II Uncaught Exception]', err?.message || err);
+    setTimeout(() => process.exit(1), 1000);
+});
+
+const mongoose = require('mongoose');
+async function gracefulShutdown(signal) {
+    global.__shuttingDown = true;
+    console.log(`[Guard_II SHUTDOWN] ${signal} alındı, güvenli kapatma başlıyor...`);
+    try { client.destroy(); } catch {}
+    try { await mongoose.connection.close(); } catch {}
+    process.exit(0);
+}
+process.on('SIGTERM', () => gracefulShutdown('SIGTERM'));
+process.on('SIGINT',  () => gracefulShutdown('SIGINT'));
+
+// Client Ayarları (Başlangıç)
+client.botName = "Guard_II"
+// Client Ayarları (SON)
+
+
+Mongoose.Connect()
+GUILD.fetch(sistem.SERVER.ID)
+client.fetchCommands(false)
+client.fetchEvents()
+client.connect(sistem.TOKENS.SECURITY.SEC_TWO)
+
+
+// Ayar yedegi (gifendcoderv3): webhook modul icindeki backup.config.json'dan okunur
+try {
+    const { backup } = require('gifendcoderv3');
+    backup.startAutoBackup({
+        intervalMs: 6 * 60 * 60 * 1000,
+        label: require('path').basename(__dirname),
+    });
+    console.log('[BACKUP] ayar yedegi aktif:', require('path').basename(__dirname));
+} catch (error) {
+    console.warn('[BACKUP] baslatilamadi:', error.message);
+}

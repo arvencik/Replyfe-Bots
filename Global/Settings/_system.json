@@ -1,0 +1,110 @@
+{
+  "SERVER": {
+    "ID": "1518922769235181629",
+    "EMOJİGULD_ID": "1518463545841549402",
+    "Name": "V O L İ A",
+    "Install": false
+  },
+  "OWNERS": [
+    "485837416670953484"
+  ],
+  "PACKAGE": {
+    "Type": "FULL",
+    "Name": "Volia VIP+",
+    "Desc": "Bu paket tüm özellikleri ve tüm sistemleri kapsamaktadır.",
+    "Status": true,
+    "Price": 1600,
+    "StartAt": 1719262800000,
+    "LastPayment": 1721854800000,
+    "Payments": [
+      {
+        "Id": 1,
+        "Price": 1000,
+        "Type": "FULL",
+        "Date": 1719262800000,
+        "Payment": "BAŞLANGIÇ"
+      }
+    ]
+  },
+  "SYNC_TARGETS": [
+    "1476633185571045499"
+  ],
+  "SYNC_INTERVAL": 1800000,
+  "TOKENS": {
+    "Voucher": "",
+    "CONTROLLER": "",
+    "STATBOT": "",
+    "LOGGER": "",
+    "SECURITY": {
+      "MAIN":"",
+      "SEC_ONE": "",
+      "SEC_TWO": "",
+      "DISTS": [
+      ""
+      ]
+    },
+    "WELCOME": {
+      "Active": true,
+      "WELCOMES": [
+     
+      ]
+    },
+    "SELFBOT": ""
+  },
+  "YTSALDI": {
+    "LEAVE_CHANNEL": "1503773434897891443",
+    "GIRL_CHANNEL": "1503828199107330058",
+    "LEAVE_MENTION_ROLES": [
+      "1445857410957836308",
+      "1472272998609457265",
+      "1435639662428291225"
+    ],
+    "GIRL_MENTION_ROLES": [
+      "1478537652797046834",
+      "1478537799933104268",
+      "1478537203096490044"
+    ]
+  },
+  "botSettings": {
+    "password": "",
+    "urlwebhook": "",
+    "Prefixs": [
+      ".",
+      "+",
+      "!",
+      "/",
+      "-",
+      "?",
+      "="
+    ]
+  },
+  "Webclient": {
+    "clientID": "",
+    "secret": "",
+    "callbackURL": ""
+  },
+  "WEB": {
+    "ApiKey": "v6",
+    "User": "voliawortex",
+    "Pass": "wortexarven",
+    "IpWhitelist": "10.250.235.104",
+    "Lockdown": false,
+    "ProtectedRoles": ""
+  },
+  "SYSTEM": {
+    "Pm2Logs": false,
+    "Pm2Commands": false
+  },
+  "botStatus": {
+    "Status": "dnd",
+    "Name": "madé by arven",
+    "Extra": [
+      "bewrq♡arven"
+    ]
+  },
+  "Database": {
+    "Active": true,
+    "MongoURL": "mongodb://127.0.0.1:27017/volia"
+  },
+  "GEMINI_API_KEY": ""
+}

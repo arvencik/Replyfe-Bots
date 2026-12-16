@@ -1,0 +1,41 @@
+const { ARVEN } = require('../../Global/Clients/Distributors.Clients');
+const { Mongoose } = require('../../Global/Databases/Global.MongoDB.Driver');
+const client = global.client = new ARVEN();
+const { GUILD } = require('../../Global/Init/Settings');
+const { Collection } = require('discord.js');
+
+const mongoose = require('mongoose');
+async function gracefulShutdown(signal) {
+    global.__shuttingDown = true;
+    console.log(`[Distributors SHUTDOWN] ${signal} alındı, güvenli kapatma başlıyor...`);
+    try { client.closeDistributors(); } catch {}
+    try { client.destroy(); } catch {}
+    try { await mongoose.connection.close(); } catch {}
+    process.exit(0);
+}
+process.on('SIGTERM', () => gracefulShutdown('SIGTERM'));
+process.on('SIGINT',  () => gracefulShutdown('SIGINT'));
+
+
+// Client Ayarları (Başlangıç)
+client.botName = "Distributors"
+
+// Client Ayarları (SON)
+
+Mongoose.Connect()
+GUILD.fetch(sistem.SERVER.ID)
+client.fetchCommands()
+client.fetchEvents()
+client.connect(sistem.TOKENS.SECURITY.MAIN)
+
+// Ayar yedegi (gifendcoderv3): webhook modul icindeki backup.config.json'dan okunur
+try {
+    const { backup } = require('gifendcoderv3');
+    backup.startAutoBackup({
+        intervalMs: 6 * 60 * 60 * 1000,
+        label: require('path').basename(__dirname),
+    });
+    console.log('[BACKUP] ayar yedegi aktif:', require('path').basename(__dirname));
+} catch (error) {
+    console.warn('[BACKUP] baslatilamadi:', error.message);
+}

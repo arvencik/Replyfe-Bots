@@ -1,0 +1,40 @@
+sudo apt update && sudo apt upgrade -y && sudo apt install ffmpeg -y
+apt-get install -y build-essential libcairo2-dev libjpeg-dev libpango1.0-dev libgif-dev librsvg2-dev pkg-config
+
+timedatectl set-timezone Europe/Istanbul
+
+curl -o- https://raw.githubusercontent.com/nvm-sh/nvm/v0.39.7/install.sh | bash
+source ~/.bashrc
+source ~/.profile
+nvm install 22.22.2
+nvm use 22.22.2
+node -v
+npm -v
+
+
+aws mongo 
+
+sudo rm /etc/apt/sources.list.d/mongodb-org-6.0.list
+wget -qO - https://www.mongodb.org/static/pgp/server-6.0.asc | sudo gpg --dearmor -o /usr/share/keyrings/mongodb-archive-keyring.gpg
+
+
+
+
+curl -fsSL https://www.mongodb.org/static/pgp/server-6.0.asc | sudo apt-key add -  
+echo "deb [ arch=amd64,arm64 ] https://repo.mongodb.org/apt/ubuntu jammy/mongodb-org/6.0 multiverse" | sudo tee /etc/apt/sources.list.d/mongodb-org-6.0.list
+
+sudo apt-get update
+
+
+sudo apt-get install -y mongodb-org
+
+sudo systemctl start mongod
+sudo systemctl enable mongod
+
+
+journalctl -u mongod
+
+sudo systemctl status mongod
+
+sudo apt update  
+sudo apt install build-essential
